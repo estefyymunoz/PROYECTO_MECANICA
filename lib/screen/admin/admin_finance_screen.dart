@@ -258,7 +258,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
         ),
         const SizedBox(height: 12),
         _buildKpiCard(
-          title: 'Cuentas por Cobrar (Por Cobrar / Abonos)',
+          title: 'Cuentas por Cobrar',
           amount: _cuentasPorCobrar,
           icon: Icons.pending_actions_rounded,
           color: const Color(0xFFFFB74D),
@@ -331,7 +331,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
 
   // ── Chips de Filtro ──────────────────────────────────────────────────────
   Widget _buildFilterChips() {
-    final opciones = ['Todos', 'Pagado', 'Pendiente', 'Abono'];
+    final opciones = ['Todos', 'Pagado', 'Pendiente'];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -457,9 +457,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
     final isPagado = estadoPago.toLowerCase() == 'pagado';
     final colorBadge = isPagado
         ? const Color(0xFF66BB6A)
-        : (estadoPago.toLowerCase() == 'abono'
-            ? const Color(0xFF29B6F6)
-            : const Color(0xFFFFB74D));
+        : const Color(0xFFFFB74D);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
