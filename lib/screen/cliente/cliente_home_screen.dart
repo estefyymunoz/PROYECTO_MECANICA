@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/vehiculo_repository.dart';
 import 'vehiculo_form_screen.dart';
+import 'detalle_servicio_screen.dart';
+import '../../helpers/vehicle_photo_helper.dart';
+import '../../helpers/payment_history_helper.dart';
+import '../../repositories/orden_trabajo_repository.dart';
 
 class ClienteHomeScreen extends StatefulWidget {
   const ClienteHomeScreen({super.key});
@@ -16,18 +22,19 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
   final _authRepository = AuthRepository();
 
   List<Map<String, dynamic>> _vehiculos = [];
+  Map<String, String> _vehiclePhotos = {};
   bool _isLoading = true;
   String? _errorMessage;
   RealtimeChannel? _realtimeChannel;
 
   // ── Paleta de colores ────────────────────────────────────────────────────
-  static const Color _bg = Color(0xFF0F1117);
-  static const Color _surface = Color(0xFF1A1D27);
-  static const Color _surfaceLight = Color(0xFF252836);
-  static const Color _primary = Color(0xFFFF6B35);
-  static const Color _textPrimary = Color(0xFFF0F0F0);
-  static const Color _textSecondary = Color(0xFF9A9DB0);
-  static const Color _border = Color(0xFF2E3246);
+  static const Color _bg = Color(0xFFF3F5F9);
+  static const Color _surface = Colors.white;
+  static const Color _surfaceLight = Color(0xFFEDF3FD);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _textPrimary = Color(0xFF1E293B);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _border = Color(0xFFD0DBEC);
 
   @override
   void initState() {
@@ -44,6 +51,16 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
             event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'ordenes_trabajo',
+            callback: (payload) {
+              if (mounted) {
+                _cargarVehiculos();
+              }
+            },
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'vehiculos',
             callback: (payload) {
               if (mounted) {
                 _cargarVehiculos();
@@ -71,9 +88,22 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
 
     try {
       final vehiculos = await _vehiculoRepository.obtenerMisVehiculosConEstado();
+
+      final Map<String, String> photos = {};
+      for (final v in vehiculos) {
+        final String? id = v['id']?.toString();
+        if (id != null) {
+          final String? path = await VehiclePhotoHelper.getPhotoPath(id);
+          if (path != null) {
+            photos[id] = path;
+          }
+        }
+      }
+
       if (mounted) {
         setState(() {
           _vehiculos = vehiculos;
+          _vehiclePhotos = photos;
           _isLoading = false;
         });
       }
@@ -437,9 +467,9 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
         border: Border.all(color: _border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -452,29 +482,67 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
+                 Container(
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
                     color: _surfaceLight,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.directions_car,
-                      color: _primary, size: 26),
+                  clipBehavior: Clip.antiAlias,
+                  child: (() {
+                    final String? photoPath = _vehiclePhotos[vehiculo['id']?.toString()];
+                    if (photoPath != null) {
+                      return kIsWeb
+                          ? Image.network(photoPath, fit: BoxFit.cover)
+                          : (File(photoPath).existsSync()
+                              ? Image.file(File(photoPath), fit: BoxFit.cover)
+                              : const Icon(Icons.directions_car, color: _primary, size: 26));
+                    }
+                    return const Icon(Icons.directions_car,
+                        color: _primary, size: 26);
+                  })(),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        tituloVehiculo.isEmpty ? 'Vehículo' : tituloVehiculo,
-                        style: const TextStyle(
-                          color: _textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
+                      GestureDetector(
+                        onTap: () {
+                          if (ordenActiva == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Este vehículo no tiene una revisión de servicio activa.'),
+                                backgroundColor: Color(0xFFD32F2F),
+                              ),
+                            );
+                            return;
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => DetalleServicioScreen(
+                                vehiculo: vehiculo,
+                                orden: ordenActiva,
+                              ),
+                            ),
+                          ).then((val) {
+                            if (val == true) {
+                              _cargarVehiculos();
+                            }
+                          });
+                        },
+                        child: Text(
+                          tituloVehiculo.isEmpty ? 'Vehículo' : tituloVehiculo,
+                          style: const TextStyle(
+                            color: _primary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            decoration: TextDecoration.underline,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
                       Row(
@@ -694,7 +762,7 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () =>
-                          _mostrarDialogoPagoCliente(ordenActiva),
+                          _mostrarDialogoPagoCliente(vehiculo, ordenActiva),
                       icon: const Icon(Icons.payment_rounded, size: 18),
                       label: Text(
                         'Pagar / Abonar (\$${saldoRestanteCalc.toStringAsFixed(2)})',
@@ -720,7 +788,7 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
   }
 
   // ── Diálogo de Pago y Abono para el Cliente ──────────────────────────────
-  Future<void> _mostrarDialogoPagoCliente(Map<String, dynamic> orden) async {
+  Future<void> _mostrarDialogoPagoCliente(Map<String, dynamic> vehiculo, Map<String, dynamic> orden) async {
     final String? rawId = orden['id']?.toString();
     final String ordenId = (rawId != null && rawId.trim().isNotEmpty)
         ? rawId.trim()
@@ -928,6 +996,106 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
                       },
                     ),
 
+                    // Campos adicionales según el método de pago
+                    if (metodoPagoSeleccionado == 'Tarjeta') ...[
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Datos de la Tarjeta:',
+                        style: TextStyle(
+                            color: _textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Número de Tarjeta (16 dígitos)',
+                          prefixIcon: const Icon(Icons.credit_card_rounded, color: _primary, size: 20),
+                          filled: true,
+                          fillColor: _surfaceLight,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              decoration: InputDecoration(
+                                hintText: 'MM/AA',
+                                filled: true,
+                                fillColor: _surfaceLight,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              keyboardType: TextInputType.datetime,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              decoration: InputDecoration(
+                                hintText: 'CVV',
+                                filled: true,
+                                fillColor: _surfaceLight,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              keyboardType: TextInputType.number,
+                              obscureText: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Nombre del Titular',
+                          prefixIcon: const Icon(Icons.person_outline_rounded, color: _primary, size: 20),
+                          filled: true,
+                          fillColor: _surfaceLight,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ] else if (metodoPagoSeleccionado == 'Transferencia') ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: _primary.withOpacity(0.05),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _primary.withOpacity(0.2)),
+                        ),
+                        child: const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Datos de la Cuenta para Transferencia:',
+                              style: TextStyle(
+                                  color: _primary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                            SizedBox(height: 8),
+                            Text('🏦 Banco Pichincha (Ahorros)',
+                                style: TextStyle(color: _textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+                            SizedBox(height: 2),
+                            Text('Número de cuenta: 2204567890',
+                                style: TextStyle(color: _textSecondary, fontSize: 12.5)),
+                            SizedBox(height: 2),
+                            Text('Propietario: Taller AutoFix Centro S.A.',
+                                style: TextStyle(color: _textSecondary, fontSize: 12.5)),
+                            SizedBox(height: 2),
+                            Text('RUC: 1792345678001',
+                                style: TextStyle(color: _textSecondary, fontSize: 12.5)),
+                          ],
+                        ),
+                      ),
+                    ],
+
                     const SizedBox(height: 14),
                     Container(
                       padding: const EdgeInsets.all(10),
@@ -979,6 +1147,36 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
                         montoTotalActual: montoTotal,
                         montoPagadoActual: montoPagado,
                       );
+
+                      // Si el saldo resultante es 0, el carro sale del taller
+                      if (nuevoSaldo <= 0) {
+                        final String ownerName = _authRepository.currentUser?.userMetadata?['nombre']?.toString() ?? 'Cliente';
+                        await PaymentHistoryHelper.registrarPago(
+                          ordenId: ordenId,
+                          vehiculoId: vehiculo['id']?.toString() ?? '',
+                          marca: vehiculo['marca']?.toString() ?? '',
+                          modelo: vehiculo['modelo']?.toString() ?? '',
+                          placa: vehiculo['placa']?.toString() ?? '',
+                          clienteNombre: ownerName,
+                          montoTotal: montoTotal,
+                          montoPagado: montoTotal,
+                          metodoPago: metodoPagoSeleccionado,
+                          fecha: orden['fecha_ingreso'] ?? DateTime.now().toIso8601String(),
+                        );
+
+                        // Eliminar todos los vehículos con esa placa del taller
+                        final String placaVehiculo = vehiculo['placa']?.toString() ?? '';
+                        try {
+                          await _vehiculoRepository.eliminarVehiculosPorPlaca(placaVehiculo);
+                        } catch (e) {
+                          // Si falla debido a la orden, eliminamos la orden primero
+                          try {
+                            await OrdenTrabajoRepository().eliminarOrden(ordenId);
+                            await _vehiculoRepository.eliminarVehiculosPorPlaca(placaVehiculo);
+                          } catch (_) {}
+                        }
+                      }
+
                       if (context.mounted) {
                         Navigator.pop(context, true);
                       }

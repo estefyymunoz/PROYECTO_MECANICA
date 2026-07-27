@@ -8,6 +8,9 @@ import '../entities/usuario.dart';
 class AuthRepository {
   final SupabaseClient _client = Supabase.instance.client;
 
+  /// Retorna el usuario de la sesión activa desde Supabase Auth.
+  User? get currentUser => _client.auth.currentUser;
+
   // ─────────────────────────────────────────────────────────────────────────
   // Login
   // ─────────────────────────────────────────────────────────────────────────
@@ -48,7 +51,10 @@ class AuthRepository {
       // 3️⃣  Conversión a entidad y retorno
       return Usuario.fromJson(data);
     } on AuthException catch (e) {
-      // Error proveniente de Supabase Auth (credenciales inválidas, etc.)
+      if (e.message.toLowerCase().contains('invalid login credentials') ||
+          e.message.toLowerCase().contains('invalid_credentials')) {
+        throw Exception('El correo electrónico no está registrado o la contraseña es incorrecta.');
+      }
       throw Exception('Error de autenticación: ${e.message}');
     } on PostgrestException catch (e) {
       // Error proveniente de la consulta a la base de datos
@@ -105,6 +111,11 @@ class AuthRepository {
 
       return Usuario.fromJson(usuarioData);
     } on AuthException catch (e) {
+      if (e.message.toLowerCase().contains('already registered') ||
+          e.message.toLowerCase().contains('user already exists') ||
+          e.message.toLowerCase().contains('already exists')) {
+        throw Exception('Este correo electrónico ya está registrado. Intenta iniciar sesión.');
+      }
       throw Exception('Error al crear la cuenta: ${e.message}');
     } on PostgrestException catch (e) {
       throw Exception('Error al guardar datos del usuario: ${e.message}');
@@ -152,6 +163,21 @@ class AuthRepository {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Recuperación de Contraseña
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /// Envía un correo electrónico para restablecer la contraseña del usuario.
+  Future<void> recuperarContrasena(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(email.trim());
+    } on AuthException catch (e) {
+      throw Exception('Error al enviar correo de recuperación: ${e.message}');
+    } catch (e) {
+      throw Exception('Error inesperado: $e');
     }
   }
 }

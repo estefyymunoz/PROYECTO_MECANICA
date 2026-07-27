@@ -33,15 +33,15 @@ class _OrdenFormScreenState extends State<OrdenFormScreen> {
   bool _isSaving = false;
   String? _errorMessageVehiculos;
 
-  // ── Paleta de colores ────────────────────────────────────────────────────
-  static const Color _bg = Color(0xFF0F1117);
-  static const Color _surface = Color(0xFF1A1D27);
-  static const Color _surfaceLight = Color(0xFF252836);
-  static const Color _primary = Color(0xFFFF6B35);
-  static const Color _primaryDark = Color(0xFFE85D25);
-  static const Color _textPrimary = Color(0xFFF0F0F0);
-  static const Color _textSecondary = Color(0xFF9A9DB0);
-  static const Color _border = Color(0xFF2E3246);
+  // ── Paleta de colores Premium Claro/Azul ─────────────────────────────────
+  static const Color _bg = Color(0xFFF5F8FE);
+  static const Color _surface = Colors.white;
+  static const Color _surfaceLight = Color(0xFFEDF3FD);
+  static const Color _primary = Color(0xFF0E56C3);
+  static const Color _primaryDark = Color(0xFF0A449B);
+  static const Color _textPrimary = Color(0xFF1E293B);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _border = Color(0xFFD0DBEC);
 
   @override
   void initState() {

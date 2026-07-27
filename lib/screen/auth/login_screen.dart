@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../entities/usuario.dart';
 import '../../repositories/auth_repository.dart';
+import '../../custom_widgets/animated_border_container.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -26,15 +27,13 @@ class _LoginScreenState extends State<LoginScreen>
   late final Animation<double> _fadeAnim;
   late final Animation<Offset> _slideAnim;
 
-  // ── Paleta de colores ────────────────────────────────────────────────────
-  static const Color _primary = Color(0xFFFF6B35);
-  static const Color _primaryDark = Color(0xFFE85D25);
-  static const Color _bg = Color(0xFF0F1117);
-  static const Color _surface = Color(0xFF1A1D27);
-  static const Color _surfaceLight = Color(0xFF252836);
-  static const Color _textPrimary = Color(0xFFF0F0F0);
-  static const Color _textSecondary = Color(0xFF9A9DB0);
-  static const Color _border = Color(0xFF2E3246);
+  // ── Paleta de colores Premium Claro/Azul (Figma) ──────────────────────────
+  static const Color _bg = Color(0xFFF3F5F9);
+  static const Color _surface = Colors.white;
+  static const Color _surfaceLight = Color(0xFFEDF3FD);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _textPrimary = Color(0xFF1E293B);
+  static const Color _textSecondary = Color(0xFF64748B);
 
   @override
   void initState() {
@@ -124,24 +123,32 @@ class _LoginScreenState extends State<LoginScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bg,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-            child: FadeTransition(
-              opacity: _fadeAnim,
-              child: SlideTransition(
-                position: _slideAnim,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildLogo(),
-                    const SizedBox(height: 40),
-                    _buildCard(),
-                    _buildRegisterLink(),
-                  ],
+      body: SingleChildScrollView(
+        child: FadeTransition(
+          opacity: _fadeAnim,
+          child: SlideTransition(
+            position: _slideAnim,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeaderCurve(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                  child: Column(
+                    children: [
+                      _buildWelcomeText(),
+                      const SizedBox(height: 24),
+                      AnimatedBorderContainer(
+                        borderWidth: 2.5,
+                        borderRadius: 24,
+                        child: _buildCard(),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildRegisterLink(),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -149,47 +156,86 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  // ── Logo / Header ────────────────────────────────────────────────────────
-  Widget _buildLogo() {
-    return Column(
-      children: [
-        Container(
-          width: 82,
-          height: 82,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [_primary, _primaryDark],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: _primary.withValues(alpha: 0.35),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: const Icon(Icons.car_repair, color: Colors.white, size: 42),
+  // ── Curva superior azul del Login ─────────────────────────────────────────
+  Widget _buildHeaderCurve() {
+    final double statusBarHeight = MediaQuery.of(context).padding.top;
+    return Container(
+      padding: EdgeInsets.only(top: statusBarHeight + 24, bottom: 32),
+      decoration: const BoxDecoration(
+        color: _primary,
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(40),
+          bottomRight: Radius.circular(40),
         ),
-        const SizedBox(height: 20),
-        const Text(
-          'Mecánica Automotriz',
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black12,
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Círculo para el avatar/logotipo con borde animado neón
+          AnimatedBorderContainer(
+            borderRadius: 45,
+            borderWidth: 3.5,
+            child: Container(
+              width: 90,
+              height: 90,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.car_repair_rounded,
+                color: _bg,
+                size: 48,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'AutoMecanic',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Tu mecánico de confianza',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.85),
+              fontSize: 14.5,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWelcomeText() {
+    return const Column(
+      children: [
+        Text(
+          'Bienvenido de nuevo',
           style: TextStyle(
             color: _textPrimary,
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        const SizedBox(height: 6),
-        const Text(
-          'Inicia sesión para continuar',
+        SizedBox(height: 6),
+        Text(
+          'Inicia sesión para agendar tu servicio',
           style: TextStyle(
             color: _textSecondary,
             fontSize: 14,
-            fontWeight: FontWeight.w400,
           ),
         ),
       ],
@@ -199,16 +245,15 @@ class _LoginScreenState extends State<LoginScreen>
   // ── Card del formulario ──────────────────────────────────────────────────
   Widget _buildCard() {
     return Container(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: _surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 30,
-            offset: const Offset(0, 12),
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -220,7 +265,9 @@ class _LoginScreenState extends State<LoginScreen>
             _buildEmailField(),
             const SizedBox(height: 18),
             _buildPasswordField(),
-            const SizedBox(height: 28),
+            const SizedBox(height: 10),
+            _buildForgotPassword(),
+            const SizedBox(height: 24),
             _buildLoginButton(),
           ],
         ),
@@ -236,9 +283,9 @@ class _LoginScreenState extends State<LoginScreen>
         const Text(
           'Correo electrónico',
           style: TextStyle(
-            color: _textSecondary,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
+            color: _textPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 8),
@@ -247,7 +294,7 @@ class _LoginScreenState extends State<LoginScreen>
           keyboardType: TextInputType.emailAddress,
           style: const TextStyle(color: _textPrimary, fontSize: 15),
           decoration: _inputDecoration(
-            hint: 'correo@ejemplo.com',
+            hint: 'ejemplo@correo.com',
             icon: Icons.email_outlined,
           ),
           validator: (value) {
@@ -272,9 +319,9 @@ class _LoginScreenState extends State<LoginScreen>
         const Text(
           'Contraseña',
           style: TextStyle(
-            color: _textSecondary,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
+            color: _textPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 8),
@@ -312,28 +359,182 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
+  void _showForgotPasswordDialog() {
+    final emailResetController = TextEditingController(text: _emailController.text);
+    final formDialogKey = GlobalKey<FormState>();
+    bool isDialogLoading = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: _surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Text(
+                'Recuperar Contraseña',
+                style: TextStyle(
+                  color: _textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: Form(
+                key: formDialogKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Ingresa tu correo registrado y te enviaremos un enlace para restablecer tu contraseña.',
+                      style: TextStyle(
+                        color: _textSecondary,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: emailResetController,
+                      keyboardType: TextInputType.emailAddress,
+                      style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                      decoration: _inputDecoration(
+                        hint: 'ejemplo@correo.com',
+                        icon: Icons.email_outlined,
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Ingresa tu correo electrónico';
+                        }
+                        if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(value.trim())) {
+                          return 'Ingresa un correo válido';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDialogLoading ? null : () => Navigator.pop(context),
+                  child: const Text(
+                    'Cancelar',
+                    style: TextStyle(color: _textSecondary, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: isDialogLoading
+                      ? null
+                      : () async {
+                          if (!(formDialogKey.currentState?.validate() ?? false)) return;
+                          
+                          setDialogState(() {
+                            isDialogLoading = true;
+                          });
+
+                          try {
+                            await _authRepository.recuperarContrasena(
+                              emailResetController.text.trim(),
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pop(context);
+                            
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Row(
+                                  children: [
+                                    Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
+                                    SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Se ha enviado un correo para restablecer tu contraseña.',
+                                        style: TextStyle(color: Colors.white, fontSize: 13.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                backgroundColor: const Color(0xFF2E7D32),
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                margin: const EdgeInsets.all(16),
+                              ),
+                            );
+                          } catch (e) {
+                            setDialogState(() {
+                              isDialogLoading = false;
+                            });
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.toString().replaceFirst('Exception: ', '')),
+                                backgroundColor: const Color(0xFFD32F2F),
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            );
+                          }
+                        },
+                  child: isDialogLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text('Enviar Enlace'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildForgotPassword() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton(
+        onPressed: _showForgotPasswordDialog,
+        child: const Text(
+          '¿Olvidaste tu contraseña?',
+          style: TextStyle(
+            color: _primary,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
   // ── Botón de login ───────────────────────────────────────────────────────
   Widget _buildLoginButton() {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       height: 52,
       decoration: BoxDecoration(
-        gradient: _isLoading
-            ? null
-            : const LinearGradient(
-                colors: [_primary, _primaryDark],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-        color: _isLoading ? _surfaceLight : null,
+        color: _isLoading ? _surfaceLight : _primary,
         borderRadius: BorderRadius.circular(14),
         boxShadow: _isLoading
             ? []
             : [
                 BoxShadow(
-                  color: _primary.withValues(alpha: 0.4),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+                  color: _primary.withOpacity(0.25),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
       ),
@@ -383,51 +584,48 @@ class _LoginScreenState extends State<LoginScreen>
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border, width: 1),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.transparent),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFD32F2F), width: 1),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFD32F2F), width: 1.5),
       ),
-      errorStyle: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12),
+      errorStyle: const TextStyle(color: Color(0xFFD32F2F), fontSize: 12),
     );
   }
 
   // ── Enlace a pantalla de registro ─────────────────────────────────────────
   Widget _buildRegisterLink() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Text(
-            '¿No tienes una cuenta?',
-            style: TextStyle(color: _textSecondary, fontSize: 14),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pushNamed(context, '/register');
-            },
-            child: const Text(
-              'Regístrate aquí',
-              style: TextStyle(
-                color: _primary,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-              ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Text(
+          '¿No tienes cuenta?',
+          style: TextStyle(color: _textSecondary, fontSize: 14),
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.pushNamed(context, '/register');
+          },
+          child: const Text(
+            'Regístrate',
+            style: TextStyle(
+              color: _primary,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

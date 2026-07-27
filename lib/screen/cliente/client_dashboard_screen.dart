@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/vehiculo_repository.dart';
 import 'client_notifications_screen.dart';
 import 'cliente_home_screen.dart';
 import 'vehicle_history_screen.dart';
+import 'detalle_servicio_screen.dart';
+import '../../helpers/vehicle_photo_helper.dart';
+import '../../custom_widgets/animated_border_container.dart';
 
 class ClientDashboardScreen extends StatefulWidget {
   const ClientDashboardScreen({super.key});
@@ -16,40 +22,77 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
   final _authRepository = AuthRepository();
   final _vehiculoRepository = VehiculoRepository();
 
-  int _totalVehiculos = 0;
   bool _isLoadingStats = true;
+  String _nombreUsuario = 'Cliente';
+  Map<String, dynamic>? _proximaCita;
 
-  // ── Paleta de colores Premium Oscura ────────────────────────────────────
-  static const Color _bg = Color(0xFF0F1117);
-  static const Color _surface = Color(0xFF1A1D27);
-  static const Color _surfaceLight = Color(0xFF252836);
-  static const Color _primary = Color(0xFFFF6B35);
-  static const Color _primaryDark = Color(0xFFE85D25);
-  static const Color _textPrimary = Color(0xFFF0F0F0);
-  static const Color _textSecondary = Color(0xFF9A9DB0);
-  static const Color _border = Color(0xFF2E3246);
+  // ── Paleta de colores Premium Claro/Azul (Figma) ──────────────────────────
+  static const Color _bg = Color(0xFFF3F5F9);
+  static const Color _surface = Colors.white;
+  static const Color _surfaceLight = Color(0xFFEDF3FD);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _textPrimary = Color(0xFF1E293B);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _border = Color(0xFFD0DBEC);
 
-  List<Map<String, dynamic>> _vehiculosTerminados = [];
+  List<Map<String, dynamic>> _vehiculos = [];
+  String? _firstVehiclePhotoPath;
   int _totalNotificaciones = 0;
+
+  RealtimeChannel? _realtimeChannel;
 
   @override
   void initState() {
     super.initState();
     _cargarResumenCliente();
+    _suscribirRealtime();
+  }
+
+  @override
+  void dispose() {
+    if (_realtimeChannel != null) {
+      Supabase.instance.client.removeChannel(_realtimeChannel!);
+    }
+    super.dispose();
   }
 
   Future<void> _cargarResumenCliente() async {
     try {
-      final vehiculos =
+      final user = _authRepository.currentUser;
+      if (user != null) {
+        final metadata = user.userMetadata;
+        if (metadata != null && metadata['nombre'] != null) {
+          _nombreUsuario = metadata['nombre'].toString();
+        } else {
+          _nombreUsuario = user.email?.split('@').first ?? 'Cliente';
+        }
+      }
+
+      final listadoVehiculos =
           await _vehiculoRepository.obtenerMisVehiculosConEstado();
 
       int conteoNotificaciones = 0;
-      final terminados = <Map<String, dynamic>>[];
+      Map<String, dynamic>? proximaOrden;
+      DateTime? masCercano;
 
-      for (final v in vehiculos) {
+      for (final v in listadoVehiculos) {
         final ordenes = v['ordenes_trabajo'] as List<dynamic>? ?? [];
         for (final o in ordenes) {
-          final estado = (o['estado']?.toString() ?? '').toLowerCase();
+          final String estado = (o['estado']?.toString() ?? 'Ingresado').toLowerCase();
+          if (estado != 'terminado' && estado != 'cancelado') {
+            final String? fechaStr = o['fecha_ingreso']?.toString();
+            if (fechaStr != null) {
+              final fecha = DateTime.parse(fechaStr);
+              if (masCercano == null || fecha.isBefore(masCercano)) {
+                masCercano = fecha;
+                proximaOrden = {
+                  ...o,
+                  'vehiculo_info': "${v['marca']} ${v['modelo']} (${v['placa']?.toString().toUpperCase()})"
+                };
+              }
+            }
+          }
+
           final String estadoPago =
               (o['estado_pago']?.toString() ?? 'Pendiente').toLowerCase();
 
@@ -64,20 +107,22 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
           if (saldoRestante > 0 || estadoPago != 'pagado') {
             conteoNotificaciones++;
           }
+        }
+      }
 
-          if (estado == 'terminado' || estado == 'entregado') {
-            terminados.add({
-              'vehiculo': v,
-              'orden': o,
-            });
-          }
+      String? firstPhotoPath;
+      if (listadoVehiculos.isNotEmpty) {
+        final String? firstId = listadoVehiculos.first['id']?.toString();
+        if (firstId != null) {
+          firstPhotoPath = await VehiclePhotoHelper.getPhotoPath(firstId);
         }
       }
 
       if (mounted) {
         setState(() {
-          _totalVehiculos = vehiculos.length;
-          _vehiculosTerminados = terminados;
+          _vehiculos = listadoVehiculos;
+          _proximaCita = proximaOrden;
+          _firstVehiclePhotoPath = firstPhotoPath;
           _totalNotificaciones = conteoNotificaciones;
           _isLoadingStats = false;
         });
@@ -114,30 +159,38 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: _surface,
+        backgroundColor: _primary,
         elevation: 0,
-        centerTitle: false,
-        title: const Row(
-          children: [
-            Icon(Icons.directions_car_rounded, color: _primary, size: 28),
-            SizedBox(width: 10),
-            Text(
-              'Mi Panel Taller',
-              style: TextStyle(
-                color: _textPrimary,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: const Text(
+          'AutoMecanic',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 26),
+            tooltip: 'Recargar Dashboard',
+            onPressed: () {
+              _cargarResumenCliente();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Dashboard actualizado con éxito.'),
+                  duration: Duration(seconds: 1),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+          ),
           Stack(
             alignment: Alignment.center,
             children: [
               IconButton(
                 icon: const Icon(Icons.notifications_rounded,
-                    color: _primary, size: 26),
+                    color: Colors.white, size: 26),
                 tooltip: 'Notificaciones',
                 onPressed: () async {
                   await Navigator.push(
@@ -177,7 +230,7 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.logout, color: _primary),
+            icon: const Icon(Icons.logout, color: Colors.white),
             tooltip: 'Cerrar Sesión',
             onPressed: _handleLogout,
           ),
@@ -186,19 +239,44 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
       drawer: _buildDrawer(),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_vehiculosTerminados.isNotEmpty) ...[
-                _buildNotificationBanner(),
-                const SizedBox(height: 18),
-              ],
-              _buildWelcomeBanner(),
-              const SizedBox(height: 24),
-              _buildSectionTitle('Servicios para tu Vehículo'),
-              const SizedBox(height: 14),
-              _buildModulesGrid(),
+              _buildWelcomeHeader(),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSearchBar(),
+                    const SizedBox(height: 24),
+                    _buildSectionHeader('Servicios rápidos'),
+                    const SizedBox(height: 14),
+                    _buildQuickServices(),
+                    const SizedBox(height: 24),
+                    _buildSectionHeader('Tu próxima cita'),
+                    const SizedBox(height: 14),
+                    _buildUpcomingAppointment(),
+                    const SizedBox(height: 24),
+                    _buildSectionHeader(
+                      'Mis vehículos',
+                      actionText: 'Ver todos',
+                      onActionTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const ClienteHomeScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    _buildVehiclesList(),
+                    const SizedBox(height: 16),
+                    _buildAddVehicleButton(),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -209,48 +287,42 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
   // ── Drawer Menú Lateral ──────────────────────────────────────────────────
   Widget _buildDrawer() {
     return Drawer(
-      backgroundColor: _surface,
+      backgroundColor: Colors.white,
       child: Column(
         children: [
           UserAccountsDrawerHeader(
             decoration: const BoxDecoration(
-              color: _surfaceLight,
-              border: Border(bottom: BorderSide(color: _border)),
+              color: _primary,
             ),
             currentAccountPicture: Container(
               decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [_primary, _primaryDark],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: Colors.white,
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.person_rounded,
-                  color: Colors.white, size: 36),
+                  color: _primary, size: 36),
             ),
-            accountName: const Text(
-              'Mi Cuenta',
-              style: TextStyle(
-                color: _textPrimary,
+            accountName: Text(
+              _nombreUsuario,
+              style: const TextStyle(
+                color: Colors.white,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
               ),
             ),
-            accountEmail: const Text(
-              'Cliente Registrado',
-              style: TextStyle(color: _textSecondary, fontSize: 13),
+            accountEmail: Text(
+              _authRepository.currentUser?.email ?? 'Cliente',
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
           ),
           ListTile(
             leading: const Icon(Icons.dashboard_rounded, color: _primary),
             title: const Text('Inicio',
-                style: TextStyle(color: _textPrimary)),
+                style: TextStyle(color: _textPrimary, fontWeight: FontWeight.bold)),
             onTap: () => Navigator.pop(context),
           ),
           ListTile(
-            leading:
-                const Icon(Icons.directions_car_filled, color: _textSecondary),
+            leading: const Icon(Icons.directions_car_filled, color: _textSecondary),
             title: const Text('Mi Garaje',
                 style: TextStyle(color: _textPrimary)),
             onTap: () {
@@ -277,411 +349,350 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
               );
             },
           ),
+          const Spacer(),
           const Divider(color: _border),
           ListTile(
-            leading: const Icon(Icons.logout, color: Color(0xFFFF6B6B)),
+            leading: const Icon(Icons.logout, color: Color(0xFFD32F2F)),
             title: const Text('Cerrar Sesión',
-                style: TextStyle(color: Color(0xFFFF6B6B))),
+                style: TextStyle(color: Color(0xFFD32F2F))),
             onTap: () {
               Navigator.pop(context);
               _handleLogout();
             },
           ),
+          const SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  // ── Banner de Notificación de Vehículo Terminado ─────────────────────────
-  Widget _buildNotificationBanner() {
-    final primerItem = _vehiculosTerminados.first;
-    final vehiculo = primerItem['vehiculo'] as Map<String, dynamic>;
-    final orden = primerItem['orden'] as Map<String, dynamic>;
-
-    final String placa = vehiculo['placa']?.toString() ?? '';
-    final String marca = vehiculo['marca']?.toString() ?? '';
-    final String modelo = vehiculo['modelo']?.toString() ?? '';
-
-    final double montoTotal =
-        (orden['monto_total'] as num?)?.toDouble() ?? 0.0;
-    final double montoPagado =
-        (orden['monto_pagado'] as num?)?.toDouble() ?? 0.0;
-    final double saldoRestante = orden['saldo_restante'] != null
-        ? (orden['saldo_restante'] as num).toDouble()
-        : (montoTotal - montoPagado < 0 ? 0.0 : montoTotal - montoPagado);
-
+  // ── Encabezado de Bienvenida Azul (Figma) ─────────────────────────────────
+  Widget _buildWelcomeHeader() {
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: const Color(0xFF66BB6A).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFF66BB6A).withValues(alpha: 0.4),
-          width: 1.5,
+      padding: const EdgeInsets.only(left: 24, right: 24, bottom: 32, top: 16),
+      decoration: const BoxDecoration(
+        color: _primary,
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF66BB6A).withValues(alpha: 0.1),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF66BB6A),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.check_circle_rounded,
-                    color: Colors.white, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '🎉 ¡Tu $marca $modelo está LISTO!',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Placa: $placa',
-                      style: const TextStyle(
-                          color: Color(0xFF81C784), fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            saldoRestante > 0
-                ? 'El mantenimiento ha finalizado. Tienes un saldo pendiente por liquidar de \$${saldoRestante.toStringAsFixed(2)}.'
-                : 'El mantenimiento ha finalizado y la cuenta está 100% pagada. Puedes retirar tu vehículo.',
-            style: const TextStyle(color: _textPrimary, fontSize: 13, height: 1.3),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ClienteHomeScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.directions_car, size: 18),
-                label: Text(
-                  saldoRestante > 0 ? 'Pagar / Ver Auto' : 'Ver Garaje',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF66BB6A),
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Banner de Bienvenida y Resumen ───────────────────────────────────────
-  Widget _buildWelcomeBanner() {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _surface,
-            _surfaceLight,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _border, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  '¡Hola, bienvenido de nuevo!',
-                  style: TextStyle(
-                    color: _textPrimary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Consulta el estado de reparación de tus autos y su historial de servicios.',
-                  style: TextStyle(
-                    color: _textSecondary,
-                    fontSize: 13.5,
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 16),
                 Row(
                   children: [
-                    _buildStatChip(
-                      icon: Icons.directions_car_outlined,
-                      label: _isLoadingStats
-                          ? '...'
-                          : '$_totalVehiculos Auto${_totalVehiculos == 1 ? '' : 's'} en Garaje',
+                    Text(
+                      'Hola, $_nombreUsuario',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
+                    const SizedBox(width: 6),
+                    const Text('👋', style: TextStyle(fontSize: 16)),
                   ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '¿Qué necesita el auto hoy?',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 16),
           Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: _primary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _primary.withValues(alpha: 0.3)),
+            width: 48,
+            height: 48,
+            decoration: const BoxDecoration(
+              color: Colors.white30,
+              shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.car_repair,
-              color: _primary,
-              size: 32,
-            ),
+            child: const Icon(Icons.person, color: Colors.white, size: 28),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatChip({required IconData icon, required String label}) {
+  // ── Campo de Búsqueda ─────────────────────────────────────────────────────
+  Widget _buildSearchBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      height: 52,
       decoration: BoxDecoration(
-        color: _primary.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _primary.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: _primary, size: 16),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: _primary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.bold,
-            ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildSectionTitle(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        color: _textPrimary,
-        fontSize: 17,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 0.3,
+      child: const TextField(
+        style: TextStyle(color: _textPrimary, fontSize: 15),
+        decoration: InputDecoration(
+          hintText: 'Buscar servicio',
+          hintStyle: TextStyle(color: _textSecondary, fontSize: 14),
+          prefixIcon: Icon(Icons.search_rounded, color: _textSecondary, size: 22),
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        ),
       ),
     );
   }
 
-  // ── Grid de Módulos para Cliente ─────────────────────────────────────────
-  Widget _buildModulesGrid() {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      crossAxisSpacing: 16,
-      mainAxisSpacing: 16,
-      childAspectRatio: 1.05,
+  Widget _buildSectionHeader(String title, {String? actionText, VoidCallback? onActionTap}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Módulo 1: Mi Garaje
-        _buildModuleCard(
-          title: 'Mi Garaje',
-          subtitle: 'Mis autos y reparación',
-          icon: Icons.directions_car_filled,
-          color: _primary,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const ClienteHomeScreen(),
+        Text(
+          title,
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        if (actionText != null)
+          TextButton(
+            onPressed: onActionTap,
+            child: Text(
+              actionText,
+              style: const TextStyle(
+                color: _primary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
-            );
-          },
-        ),
-
-        // Módulo 2: Historial de Mantenimiento
-        _buildModuleCard(
-          title: 'Historial',
-          subtitle: 'Bitácora de mantenimientos',
-          icon: Icons.history_rounded,
-          color: const Color(0xFF66BB6A),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const VehicleHistoryScreen(),
-              ),
-            );
-          },
-        ),
-
-        // Módulo 3: Soporte del Taller (Próximamente)
-        _buildModuleCard(
-          title: 'Soporte Taller',
-          subtitle: 'Contacto y asistencia',
-          icon: Icons.headset_mic_outlined,
-          color: const Color(0xFF29B6F6),
-          badgeText: 'Próximamente',
-          isDisabled: true,
-        ),
-
-        // Módulo 4: Notificaciones (Próximamente)
-        _buildModuleCard(
-          title: 'Avisos',
-          subtitle: 'Alertas de entrega',
-          icon: Icons.notifications_none_rounded,
-          color: const Color(0xFFAB47BC),
-          badgeText: 'Próximamente',
-          isDisabled: true,
-        ),
+            ),
+          ),
       ],
     );
   }
 
-  // ── Tarjeta de Módulo Estilizada ─────────────────────────────────────────
-  Widget _buildModuleCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    VoidCallback? onTap,
-    String? badgeText,
-    bool isDisabled = false,
-  }) {
+  // ── Servicios Rápidos (Figma) ─────────────────────────────────────────────
+  Widget _buildQuickServices() {
+    final services = [
+      {'id': 'mecanica', 'label': 'Mecánica', 'icon': Icons.build_rounded},
+      {'id': 'llantas', 'label': 'Llantas', 'icon': Icons.adjust_rounded},
+      {'id': 'aceite', 'label': 'Aceite', 'icon': Icons.opacity_rounded},
+      {'id': 'bateria', 'label': 'Batería', 'icon': Icons.battery_charging_full_rounded},
+    ];
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: services.map((s) {
+        return GestureDetector(
+          onTap: () {
+            Navigator.pushNamed(
+              context,
+              '/servicio_checklist',
+              arguments: s['id'] as String,
+            );
+          },
+          child: Column(
+            children: [
+              AnimatedBorderContainer(
+                borderRadius: 16,
+                borderWidth: 2.0,
+                duration: const Duration(seconds: 5),
+                child: Container(
+                  width: 62,
+                  height: 62,
+                  decoration: BoxDecoration(
+                    color: _surfaceLight,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    s['icon'] as IconData,
+                    color: _textPrimary,
+                    size: 26,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                s['label'] as String,
+                style: const TextStyle(
+                  color: _textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  // ── Próxima Cita (Figma) ──────────────────────────────────────────────────
+  Widget _buildUpcomingAppointment() {
+    if (_isLoadingStats) {
+      return Container(
+        height: 100,
+        alignment: Alignment.center,
+        child: const CircularProgressIndicator(color: _primary),
+      );
+    }
+
+    if (_proximaCita == null) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.01),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Column(
+          children: [
+            Icon(Icons.calendar_today_rounded, color: _textSecondary, size: 30),
+            SizedBox(height: 10),
+            Text(
+              'No tienes citas programadas',
+              style: TextStyle(
+                color: _textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 4),
+            Text(
+              'Solicita un servicio rápido arriba para agendar tu cita.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _textSecondary,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Si hay cita
+    final String labelServicio = _proximaCita!['observaciones']?.toString() ?? 'Servicio General';
+    
+    // Extraer título limpio del servicio
+    String tituloServicio = 'Servicio Automotriz';
+    if (labelServicio.startsWith('[Servicio:')) {
+      final startIndex = labelServicio.indexOf(':') + 1;
+      final endIndex = labelServicio.indexOf(']');
+      if (startIndex > 0 && endIndex > startIndex) {
+        tituloServicio = labelServicio.substring(startIndex, endIndex).trim();
+      }
+    }
+
+    final String vehiculoInfo = _proximaCita!['vehiculo_info'] ?? 'Vehículo';
+    final DateTime fecha = DateTime.parse(_proximaCita!['fecha_ingreso']);
+    final String formattedDate = "${fecha.day.toString().padLeft(2, '0')}/${fecha.month.toString().padLeft(2, '0')}/${fecha.year} a las ${fecha.hour.toString().padLeft(2, '0')}:${fecha.minute.toString().padLeft(2, '0')}";
+
     return Container(
       decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _border, width: 1),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+            color: _primary.withOpacity(0.25),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(22),
+        color: _primary,
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: isDisabled ? null : onTap,
+          borderRadius: BorderRadius.circular(20),
+          onTap: () {
+            final String vehId = _proximaCita!['vehiculo_id']?.toString() ?? '';
+            final Map<String, dynamic> vehiculo = _vehiculos.firstWhere(
+              (v) => v['id']?.toString() == vehId,
+              orElse: () => <String, dynamic>{},
+            );
+
+            if (vehiculo.isNotEmpty) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => DetalleServicioScreen(
+                    vehiculo: vehiculo,
+                    orden: _proximaCita!,
+                  ),
+                ),
+              ).then((val) {
+                if (val == true) {
+                  _cargarResumenCliente();
+                }
+              });
+            }
+          },
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: color.withValues(alpha: 0.3)),
+                    Expanded(
+                      child: Text(
+                        tituloServicio,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                      child: Icon(icon, color: color, size: 26),
                     ),
-                    if (badgeText != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: _surfaceLight,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: _border),
-                        ),
-                        child: Text(
-                          badgeText,
-                          style: const TextStyle(
-                            color: _textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      )
-                    else
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        color: color.withValues(alpha: 0.8),
-                        size: 16,
-                      ),
+                    const Icon(Icons.pending_actions_rounded, color: Colors.white70, size: 20),
                   ],
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 8),
+                Row(
                   children: [
+                    const Icon(Icons.access_time_filled_rounded, color: Colors.white70, size: 16),
+                    const SizedBox(width: 8),
                     Text(
-                      title,
-                      style: TextStyle(
-                        color: isDisabled ? _textSecondary : _textPrimary,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.bold,
+                      formattedDate,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: _textSecondary,
-                        fontSize: 12,
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.directions_car_filled_rounded, color: Colors.white70, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        vehiculoInfo,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -691,5 +702,197 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
         ),
       ),
     );
+  }
+
+  // ── Lista de Vehículos (Figma) ────────────────────────────────────────────
+  Widget _buildVehiclesList() {
+    if (_isLoadingStats) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_vehiculos.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _border),
+        ),
+        child: const Center(
+          child: Text(
+            'Aún no tienes vehículos registrados.',
+            style: TextStyle(color: _textSecondary, fontSize: 13.5),
+          ),
+        ),
+      );
+    }
+
+    final v = _vehiculos.first;
+    final String marca = v['marca']?.toString() ?? '';
+    final String modelo = v['modelo']?.toString() ?? '';
+    final String placa = v['placa']?.toString() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: _surfaceLight,
+              shape: BoxShape.circle,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _firstVehiclePhotoPath != null
+                ? (kIsWeb
+                    ? Image.network(_firstVehiclePhotoPath!, fit: BoxFit.cover)
+                    : (File(_firstVehiclePhotoPath!).existsSync()
+                        ? Image.file(File(_firstVehiclePhotoPath!), fit: BoxFit.cover)
+                        : const Icon(Icons.directions_car_rounded, color: _primary, size: 24)))
+                : const Icon(Icons.directions_car_rounded, color: _primary, size: 24),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GestureDetector(
+                  onTap: () {
+                    final ordenes = v['ordenes_trabajo'] as List<dynamic>? ?? [];
+                    final Map<String, dynamic>? ordenActiva =
+                        ordenes.isNotEmpty ? ordenes.first as Map<String, dynamic> : null;
+
+                    if (ordenActiva == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Este vehículo no tiene una revisión de servicio activa.'),
+                          backgroundColor: Color(0xFFD32F2F),
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => DetalleServicioScreen(
+                          vehiculo: v,
+                          orden: ordenActiva,
+                        ),
+                      ),
+                    ).then((val) {
+                      if (val == true) {
+                        _cargarResumenCliente();
+                      }
+                    });
+                  },
+                  child: Text(
+                    '$marca $modelo',
+                    style: const TextStyle(
+                      color: _primary,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.bold,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Placa $placa',
+                  style: const TextStyle(
+                    color: _textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Botón Agregar otro vehículo (Figma) ───────────────────────────────────
+  Widget _buildAddVehicleButton() {
+    return Container(
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.transparent,
+      ),
+      child: OutlinedButton(
+        onPressed: () async {
+          final res = await Navigator.pushNamed(context, '/agregar_vehiculo');
+          if (res == true) {
+            _cargarResumenCliente();
+          }
+        },
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: _primary, width: 1.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add, color: _primary, size: 20),
+            SizedBox(width: 6),
+            Text(
+              'Agregar otro vehículo',
+              style: TextStyle(
+                color: _primary,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _suscribirRealtime() {
+    try {
+      _realtimeChannel = Supabase.instance.client
+          .channel('public:taller_dashboard_realtime')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'ordenes_trabajo',
+            callback: (payload) {
+              if (mounted) {
+                _cargarResumenCliente();
+              }
+            },
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'vehiculos',
+            callback: (payload) {
+              if (mounted) {
+                _cargarResumenCliente();
+              }
+            },
+          )
+          .subscribe();
+    } catch (_) {}
   }
 }

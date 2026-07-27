@@ -150,7 +150,7 @@ class VehiculoRepository {
   /// a la propiedad `usuario_id` del vehículo antes de guardarlo.
   ///
   /// Lanza una [Exception] si no hay sesión activa o si la inserción falla.
-  Future<void> insertarVehiculo(Vehiculo vehiculo) async {
+  Future<String> insertarVehiculo(Vehiculo vehiculo) async {
     try {
       final session = _client.auth.currentSession;
       if (session == null) {
@@ -165,7 +165,12 @@ class VehiculoRepository {
       final Map<String, dynamic> vehiculoData = vehiculo.toJson();
       vehiculoData['usuario_id'] = userId;
 
-      await _client.from('vehiculos').insert(vehiculoData);
+      final List<dynamic> data = await _client
+          .from('vehiculos')
+          .insert(vehiculoData)
+          .select('id');
+      if (data.isEmpty) throw Exception('No se generó el ID del vehículo.');
+      return data.first['id'] as String;
     } on PostgrestException catch (e) {
       throw Exception(
         'Error al registrar el vehículo: ${e.message}',
@@ -241,6 +246,31 @@ class VehiculoRepository {
       }
       throw Exception(
         'Error inesperado al eliminar el vehículo: $e',
+      );
+    }
+  }
+
+  /// Elimina todos los vehículos con la misma placa de Supabase.
+  Future<void> eliminarVehiculosPorPlaca(String placa) async {
+    try {
+      final session = _client.auth.currentSession;
+      if (session == null) {
+        throw Exception(
+          'No hay una sesión de usuario activa. Por favor, inicia sesión.',
+        );
+      }
+
+      await _client.from('vehiculos').delete().eq('placa', placa);
+    } on PostgrestException catch (e) {
+      throw Exception(
+        'Error al eliminar los vehículos por placa: ${e.message}',
+      );
+    } catch (e) {
+      if (e.toString().contains('No hay una sesión de usuario activa')) {
+        rethrow;
+      }
+      throw Exception(
+        'Error inesperado al eliminar los vehículos por placa: $e',
       );
     }
   }

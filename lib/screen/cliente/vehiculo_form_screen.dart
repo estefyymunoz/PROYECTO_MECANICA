@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:image_picker/image_picker.dart';
 import '../../entities/vehiculo.dart';
 import '../../repositories/vehiculo_repository.dart';
+import '../../helpers/vehicle_photo_helper.dart';
 
 class VehiculoFormScreen extends StatefulWidget {
   final Map<String, dynamic>? vehiculoAEditar;
@@ -17,19 +21,44 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
   final _marcaController = TextEditingController();
   final _modeloController = TextEditingController();
   final _anioController = TextEditingController();
+  final _colorController = TextEditingController();
+  final _kilometrajeController = TextEditingController();
 
   final _vehiculoRepository = VehiculoRepository();
   bool _isLoading = false;
+  bool _esAutoSelected = true;
 
-  // ── Paleta de colores ────────────────────────────────────────────────────
-  static const Color _bg = Color(0xFF0F1117);
-  static const Color _surface = Color(0xFF1A1D27);
-  static const Color _surfaceLight = Color(0xFF252836);
-  static const Color _primary = Color(0xFFFF6B35);
-  static const Color _primaryDark = Color(0xFFE85D25);
-  static const Color _textPrimary = Color(0xFFF0F0F0);
-  static const Color _textSecondary = Color(0xFF9A9DB0);
-  static const Color _border = Color(0xFF2E3246);
+  XFile? _selectedImage;
+  final ImagePicker _picker = ImagePicker();
+
+  Future<void> _seleccionarFoto() async {
+    try {
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+      );
+      if (image != null) {
+        setState(() {
+          _selectedImage = image;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al seleccionar la imagen: $e'),
+          backgroundColor: const Color(0xFFD32F2F),
+        ),
+      );
+    }
+  }
+
+  // ── Paleta de colores Premium Claro/Azul (Figma) ──────────────────────────
+  static const Color _bg = Color(0xFFF3F5F9);
+  static const Color _surfaceLight = Color(0xFFEDF3FD);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _textPrimary = Color(0xFF1E293B);
+  static const Color _textSecondary = Color(0xFF64748B);
 
   @override
   void initState() {
@@ -40,6 +69,21 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
       _marcaController.text = v['marca']?.toString() ?? '';
       _modeloController.text = v['modelo']?.toString() ?? '';
       _anioController.text = v['anio']?.toString() ?? '';
+      _colorController.text = 'Azul'; // Mock/Default para el campo visual
+      _kilometrajeController.text = '45.000'; // Mock/Default para el campo visual
+      _loadSavedPhoto(v['id'].toString());
+    } else {
+      _colorController.text = '';
+      _kilometrajeController.text = '';
+    }
+  }
+
+  Future<void> _loadSavedPhoto(String vehicleId) async {
+    final path = await VehiclePhotoHelper.getPhotoPath(vehicleId);
+    if (path != null && mounted) {
+      setState(() {
+        _selectedImage = XFile(path);
+      });
     }
   }
 
@@ -49,6 +93,8 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
     _marcaController.dispose();
     _modeloController.dispose();
     _anioController.dispose();
+    _colorController.dispose();
+    _kilometrajeController.dispose();
     super.dispose();
   }
 
@@ -74,15 +120,23 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
           'modelo': modelo,
           'anio': anio,
         });
+        if (_selectedImage != null) {
+          await VehiclePhotoHelper.savePhotoPath(vehiculoId, _selectedImage!.path);
+        } else {
+          await VehiclePhotoHelper.deletePhotoPath(vehiculoId);
+        }
       } else {
         final nuevoVehiculo = Vehiculo(
-          usuarioId: '', // El repositorio asigna el usuario_id del usuario en sesión
+          usuarioId: '',
           placa: placa,
           marca: marca,
           modelo: modelo,
           anio: anio,
         );
-        await _vehiculoRepository.insertarVehiculo(nuevoVehiculo);
+        final String newId = await _vehiculoRepository.insertarVehiculo(nuevoVehiculo);
+        if (_selectedImage != null) {
+          await VehiclePhotoHelper.savePhotoPath(newId, _selectedImage!.path);
+        }
       }
 
       if (!mounted) return;
@@ -152,220 +206,358 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: _surface,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded,
               color: _textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          esEdicion ? 'Editar Vehículo' : 'Registrar Vehículo',
-          style: const TextStyle(
-            color: _textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildHeaderInfo(esEdicion),
-              const SizedBox(height: 24),
-              _buildFormCard(),
-              const SizedBox(height: 28),
-              _buildSubmitButton(esEdicion),
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeader(esEdicion),
+                const SizedBox(height: 24),
+                _buildPhotoPlaceholder(),
+                const SizedBox(height: 24),
+                _buildGridFields(),
+                const SizedBox(height: 18),
+                _buildPlacaField(),
+                const SizedBox(height: 18),
+                _buildTipoVehiculo(),
+                const SizedBox(height: 18),
+                _buildKilometrajeField(),
+                const SizedBox(height: 32),
+                _buildSubmitButton(esEdicion),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  // ── Header Informativo ───────────────────────────────────────────────────
-  Widget _buildHeaderInfo(bool esEdicion) {
-    return Row(
+  // ── Encabezado (Figma) ───────────────────────────────────────────────────
+  Widget _buildHeader(bool esEdicion) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: _primary.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _primary.withValues(alpha: 0.3)),
-          ),
-          child: Icon(
-            esEdicion ? Icons.edit_note : Icons.directions_car_filled,
-            color: _primary,
-            size: 28,
+        Text(
+          esEdicion ? 'Editar Vehículo' : 'Registro Vehiculos',
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                esEdicion ? 'Modificar Vehículo' : 'Datos del Automóvil',
-                style: const TextStyle(
-                  color: _textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                esEdicion
-                    ? 'Actualiza los datos de tu vehículo registrado.'
-                    : 'Ingresa la información básica para vincularlo a tu garaje.',
-                style: const TextStyle(color: _textSecondary, fontSize: 13),
-              ),
-            ],
+        const SizedBox(height: 4),
+        const Text(
+          'Completa los datos del Auto',
+          style: TextStyle(
+            color: _textSecondary,
+            fontSize: 14,
           ),
         ),
       ],
     );
   }
 
-  // ── Card del Formulario ──────────────────────────────────────────────────
-  Widget _buildFormCard() {
-    final currentYear = DateTime.now().year;
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _border, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+  // ── Cuadro dashed para fotos (Figma) ──────────────────────────────────────
+  Widget _buildPhotoPlaceholder() {
+    return GestureDetector(
+      onTap: _seleccionarFoto,
+      child: CustomPaint(
+        painter: DashedBorderPainter(
+          color: _primary.withOpacity(0.4),
+          gap: 6.0,
+          borderRadius: 16,
+        ),
+        child: Container(
+          height: 140,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
           ),
-        ],
-      ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Campo Placa
-            _buildFieldLabel('Placa / Matrícula'),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _placaController,
-              textCapitalization: TextCapitalization.characters,
-              style: const TextStyle(color: _textPrimary, fontSize: 15),
-              decoration: _inputDecoration(
-                hint: 'ej. ABC-1234',
-                icon: Icons.subtitles_outlined,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Ingresa la placa del vehículo';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 18),
-
-            // Campo Marca
-            _buildFieldLabel('Marca'),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _marcaController,
-              textCapitalization: TextCapitalization.words,
-              style: const TextStyle(color: _textPrimary, fontSize: 15),
-              decoration: _inputDecoration(
-                hint: 'ej. Toyota, Chevrolet, Ford',
-                icon: Icons.directions_car_outlined,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Ingresa la marca del vehículo';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 18),
-
-            // Campo Modelo
-            _buildFieldLabel('Modelo'),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _modeloController,
-              textCapitalization: TextCapitalization.words,
-              style: const TextStyle(color: _textPrimary, fontSize: 15),
-              decoration: _inputDecoration(
-                hint: 'ej. Corolla, Aveo, Mustang',
-                icon: Icons.model_training,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Ingresa el modelo del vehículo';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 18),
-
-            // Campo Año
-            _buildFieldLabel('Año de Fabricación'),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _anioController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(color: _textPrimary, fontSize: 15),
-              decoration: _inputDecoration(
-                hint: 'ej. 2020',
-                icon: Icons.calendar_today_outlined,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Ingresa el año del vehículo';
-                }
-                final anioParsed = int.tryParse(value.trim());
-                if (anioParsed == null) {
-                  return 'Ingresa un número entero válido';
-                }
-                if (anioParsed < 1900 || anioParsed > currentYear + 1) {
-                  return 'Año fuera de rango (1900 - ${currentYear + 1})';
-                }
-                return null;
-              },
-            ),
-          ],
+          clipBehavior: Clip.antiAlias,
+          child: _selectedImage != null
+              ? Stack(
+                  children: [
+                    Positioned.fill(
+                      child: kIsWeb
+                          ? Image.network(_selectedImage!.path, fit: BoxFit.cover)
+                          : Image.file(File(_selectedImage!.path), fit: BoxFit.cover),
+                    ),
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: CircleAvatar(
+                        backgroundColor: Colors.black.withOpacity(0.5),
+                        radius: 18,
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                          onPressed: () {
+                            setState(() {
+                              _selectedImage = null;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.camera_alt_outlined, color: _primary, size: 30),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Agregar foto del vehículo',
+                      style: TextStyle(
+                        color: _primary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
   }
 
-  // ── Botón de Guardar ─────────────────────────────────────────────────────
+  // ── Grid para Marca, Modelo, Año y Color ──────────────────────────────────
+  Widget _buildGridFields() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Marca'),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _marcaController,
+                    textCapitalization: TextCapitalization.words,
+                    style: const TextStyle(color: _textPrimary, fontSize: 15),
+                    decoration: _inputDecoration(hint: 'ej. Toyota'),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Ingresa la marca';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Modelo'),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _modeloController,
+                    textCapitalization: TextCapitalization.words,
+                    style: const TextStyle(color: _textPrimary, fontSize: 15),
+                    decoration: _inputDecoration(hint: 'Corolla'),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Ingresa el modelo';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Año'),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _anioController,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(color: _textPrimary, fontSize: 15),
+                    decoration: _inputDecoration(hint: '2020'),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Ingresa el año';
+                      }
+                      final val = int.tryParse(value.trim());
+                      if (val == null || val < 1900 || val > DateTime.now().year + 1) {
+                        return 'Año inválido';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFieldLabel('Color'),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _colorController,
+                    textCapitalization: TextCapitalization.words,
+                    style: const TextStyle(color: _textPrimary, fontSize: 15),
+                    decoration: _inputDecoration(hint: 'Rojo'),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Ingresa el color';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── Placa / Matrícula (Figma) ─────────────────────────────────────────────
+  Widget _buildPlacaField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel('Placa'),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _placaController,
+          textCapitalization: TextCapitalization.characters,
+          style: const TextStyle(color: _textPrimary, fontSize: 15),
+          decoration: _inputDecoration(hint: 'ABC-1234'),
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Ingresa la placa del vehículo';
+            }
+            return null;
+          },
+        ),
+      ],
+    );
+  }
+
+  // ── Selección Tipo de Vehículo (Figma) ────────────────────────────────────
+  Widget _buildTipoVehiculo() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel('Tipo de Vehículo'),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _esAutoSelected = true),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: _esAutoSelected ? _primary : _surfaceLight,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Auto',
+                    style: TextStyle(
+                      color: _esAutoSelected ? Colors.white : _textPrimary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _esAutoSelected = false),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: !_esAutoSelected ? _primary : _surfaceLight,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Camioneta',
+                    style: TextStyle(
+                      color: !_esAutoSelected ? Colors.white : _textPrimary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── Kilometraje (Figma) ───────────────────────────────────────────────────
+  Widget _buildKilometrajeField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel('Kilometraje'),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _kilometrajeController,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(color: _textPrimary, fontSize: 15),
+          decoration: _inputDecoration(hint: '45.000 km'),
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Ingresa el kilometraje';
+            }
+            return null;
+          },
+        ),
+      ],
+    );
+  }
+
+  // ── Botón Guardar (Figma) ─────────────────────────────────────────────────
   Widget _buildSubmitButton(bool esEdicion) {
     return Container(
       height: 52,
       decoration: BoxDecoration(
-        gradient: _isLoading
-            ? null
-            : const LinearGradient(
-                colors: [_primary, _primaryDark],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-        color: _isLoading ? _surfaceLight : null,
+        color: _isLoading ? _surfaceLight : _primary,
         borderRadius: BorderRadius.circular(14),
         boxShadow: _isLoading
             ? []
             : [
                 BoxShadow(
-                  color: _primary.withValues(alpha: 0.4),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+                  color: _primary.withOpacity(0.25),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
       ),
@@ -386,25 +578,14 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
                           AlwaysStoppedAnimation<Color>(_textSecondary),
                     ),
                   )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        esEdicion ? Icons.check_rounded : Icons.save_outlined,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        esEdicion ? 'Guardar Cambios' : 'Guardar Vehículo',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ],
+                : Text(
+                    esEdicion ? 'Guardar Cambios' : 'Guardar Vehículo',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.3,
+                    ),
                   ),
           ),
         ),
@@ -416,42 +597,79 @@ class _VehiculoFormScreenState extends State<VehiculoFormScreen> {
     return Text(
       text,
       style: const TextStyle(
-        color: _textSecondary,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
+        color: _textPrimary,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
       ),
     );
   }
 
-  InputDecoration _inputDecoration({
-    required String hint,
-    required IconData icon,
-  }) {
+  InputDecoration _inputDecoration({required String hint}) {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(color: _textSecondary, fontSize: 14),
-      prefixIcon: Icon(icon, color: _textSecondary, size: 20),
       filled: true,
       fillColor: _surfaceLight,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border, width: 1),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.transparent),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFD32F2F), width: 1),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFD32F2F), width: 1.5),
       ),
-      errorStyle: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12),
+      errorStyle: const TextStyle(color: Color(0xFFD32F2F), fontSize: 12),
     );
   }
+}
+
+class DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final double gap;
+  final double borderRadius;
+
+  DashedBorderPainter({
+    required this.color,
+    this.strokeWidth = 1.5,
+    this.gap = 5.0,
+    required this.borderRadius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke;
+
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(borderRadius));
+    final path = Path()..addRRect(rrect);
+
+    final dashPath = Path();
+    double distance = 0.0;
+    for (final metric in path.computeMetrics()) {
+      while (distance < metric.length) {
+        dashPath.addPath(
+          metric.extractPath(distance, distance + gap),
+          Offset.zero,
+        );
+        distance += gap * 2;
+      }
+    }
+    canvas.drawPath(dashPath, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -22,17 +22,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
 
-  // ── Paleta de colores Premium Oscura ────────────────────────────────────
-  static const Color _bg = Color(0xFF0F1117);
-  static const Color _surface = Color(0xFF1A1D27);
-  static const Color _surfaceLight = Color(0xFF252836);
-  static const Color _primary = Color(0xFFFF6B35);
-  static const Color _primaryDark = Color(0xFFE85D25);
-  static const Color _textPrimary = Color(0xFFF0F0F0);
-  static const Color _textSecondary = Color(0xFF9A9DB0);
-  static const Color _border = Color(0xFF2E3246);
+  // ── Paleta de colores Premium Claro/Azul (Figma) ──────────────────────────
+  static const Color _bg = Color(0xFFF3F5F9);
+  static const Color _surface = Colors.white;
+  static const Color _surfaceLight = Color(0xFFEDF3FD);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _textPrimary = Color(0xFF1E293B);
+  static const Color _textSecondary = Color(0xFF64748B);
 
-  // Exp de Regex Estándar para validar Correo Electrónico
   static final RegExp _emailRegex =
       RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
 
@@ -163,12 +160,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Column(
       children: [
         Container(
-          width: 64,
-          height: 64,
+          width: 70,
+          height: 70,
           decoration: BoxDecoration(
-            color: _primary.withValues(alpha: 0.15),
+            color: _primary.withOpacity(0.15),
             shape: BoxShape.circle,
-            border: Border.all(color: _primary.withValues(alpha: 0.3), width: 2),
+            border: Border.all(color: _primary.withOpacity(0.3), width: 2),
           ),
           child: const Icon(Icons.person_add_alt_1_rounded,
               color: _primary, size: 32),
@@ -197,17 +194,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  // ── Formulario Oscuro ────────────────────────────────────────────────────
+  // ── Formulario ───────────────────────────────────────────────────────────
   Widget _buildFormCard() {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: _surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _border, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
+            color: Colors.black.withOpacity(0.04),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -231,7 +227,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Por favor ingresa tu nombre completo';
+                  return 'Ingresa tu nombre completo';
                 }
                 return null;
               },
@@ -251,17 +247,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Por favor ingresa tu número de teléfono';
+                  return 'Ingresa tu número de teléfono';
                 }
                 if (value.trim().length < 7) {
-                  return 'Ingresa un número telefónico válido';
+                  return 'El teléfono debe tener al menos 7 dígitos';
                 }
                 return null;
               },
             ),
             const SizedBox(height: 18),
 
-            // Campo Correo Electrónico (Con Validación Regex)
+            // Campo Correo Electrónico
             _buildFieldLabel('Correo Electrónico'),
             const SizedBox(height: 8),
             TextFormField(
@@ -274,10 +270,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Por favor ingresa tu correo electrónico';
+                  return 'Ingresa tu correo electrónico';
                 }
                 if (!_emailRegex.hasMatch(value.trim())) {
-                  return 'Por favor ingresa un correo electrónico válido';
+                  return 'Ingresa un correo electrónico válido';
                 }
                 return null;
               },
@@ -309,7 +305,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Por favor ingresa una contraseña';
+                  return 'Ingresa una contraseña';
                 }
                 if (value.trim().length < 6) {
                   return 'La contraseña debe tener al menos 6 caracteres';
@@ -345,7 +341,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Por favor confirma tu contraseña';
+                  return 'Confirma tu contraseña';
                 }
                 if (value.trim() != _passwordController.text.trim()) {
                   return 'Las contraseñas no coinciden';
@@ -368,22 +364,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Container(
       height: 52,
       decoration: BoxDecoration(
-        gradient: _isLoading
-            ? null
-            : const LinearGradient(
-                colors: [_primary, _primaryDark],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-        color: _isLoading ? _surfaceLight : null,
+        color: _isLoading ? _surfaceLight : _primary,
         borderRadius: BorderRadius.circular(14),
         boxShadow: _isLoading
             ? []
             : [
                 BoxShadow(
-                  color: _primary.withValues(alpha: 0.4),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+                  color: _primary.withOpacity(0.25),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
       ),
@@ -455,9 +444,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Text(
       text,
       style: const TextStyle(
-        color: _textSecondary,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
+        color: _textPrimary,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
       ),
     );
   }
@@ -477,22 +466,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border, width: 1),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.transparent),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFD32F2F), width: 1),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFD32F2F), width: 1.5),
       ),
-      errorStyle: const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12),
+      errorStyle: const TextStyle(color: Color(0xFFD32F2F), fontSize: 12),
     );
   }
 }

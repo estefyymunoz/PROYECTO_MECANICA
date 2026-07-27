@@ -392,4 +392,46 @@ class OrdenTrabajoRepository {
       );
     }
   }
+
+  /// Completa la revisión de una orden, actualizando su estado a 'Terminado',
+  /// estableciendo el monto total calculado, el saldo restante, y
+  /// actualizando las observaciones.
+  Future<void> completarRevisionOrden(
+    dynamic idOrden, {
+    required double montoTotal,
+    required String observaciones,
+  }) async {
+    try {
+      final session = _client.auth.currentSession;
+      if (session == null) {
+        throw Exception(
+          'No hay una sesión de usuario activa. Por favor, inicia sesión.',
+        );
+      }
+
+      final String cleanId = idOrden?.toString().trim() ?? '';
+      if (cleanId.isEmpty) {
+        throw Exception('El ID de la orden es inválido.');
+      }
+
+      await _client.from('ordenes_trabajo').update({
+        'estado': 'Terminado',
+        'monto_total': montoTotal,
+        'saldo_restante': montoTotal, // Inicialmente el saldo restante es igual al total
+        'estado_pago': 'Pendiente',
+        'observaciones': observaciones,
+      }).eq('id', cleanId);
+    } on PostgrestException catch (e) {
+      throw Exception(
+        'Error al completar la revisión de la orden: ${e.message}',
+      );
+    } catch (e) {
+      if (e.toString().contains('No hay una sesión de usuario activa')) {
+        rethrow;
+      }
+      throw Exception(
+        'Error inesperado al completar la revisión: $e',
+      );
+    }
+  }
 }
