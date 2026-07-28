@@ -8,7 +8,6 @@ import 'vehiculo_form_screen.dart';
 import 'detalle_servicio_screen.dart';
 import '../../helpers/vehicle_photo_helper.dart';
 import '../../helpers/payment_history_helper.dart';
-import '../../repositories/orden_trabajo_repository.dart';
 
 class ClienteHomeScreen extends StatefulWidget {
   const ClienteHomeScreen({super.key});
@@ -761,11 +760,22 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: () =>
-                          _mostrarDialogoPagoCliente(vehiculo, ordenActiva),
+                      onPressed: () {
+                        if (estadoTexto.toLowerCase() != 'terminado') {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Primero son los servicios y después es la paga'),
+                              backgroundColor: Color(0xFFD32F2F),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        } else {
+                          _mostrarDialogoPagoCliente(vehiculo, ordenActiva);
+                        }
+                      },
                       icon: const Icon(Icons.payment_rounded, size: 18),
                       label: Text(
-                        'Pagar / Abonar (\$${saldoRestanteCalc.toStringAsFixed(2)})',
+                        'Cancelar (\$${saldoRestanteCalc.toStringAsFixed(2)})',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
@@ -1148,12 +1158,14 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
                         montoPagadoActual: montoPagado,
                       );
 
-                      // Si el saldo resultante es 0, el carro sale del taller
+                      // Si el saldo resultante es 0, el carro sale del taller (se elimina del todo para el cliente)
                       if (nuevoSaldo <= 0) {
                         final String ownerName = _authRepository.currentUser?.userMetadata?['nombre']?.toString() ?? 'Cliente';
+                        final String vehId = vehiculo['id']?.toString() ?? '';
+                        
                         await PaymentHistoryHelper.registrarPago(
                           ordenId: ordenId,
-                          vehiculoId: vehiculo['id']?.toString() ?? '',
+                          vehiculoId: vehId,
                           marca: vehiculo['marca']?.toString() ?? '',
                           modelo: vehiculo['modelo']?.toString() ?? '',
                           placa: vehiculo['placa']?.toString() ?? '',
@@ -1164,16 +1176,9 @@ class _ClienteHomeScreenState extends State<ClienteHomeScreen> {
                           fecha: orden['fecha_ingreso'] ?? DateTime.now().toIso8601String(),
                         );
 
-                        // Eliminar todos los vehículos con esa placa del taller
-                        final String placaVehiculo = vehiculo['placa']?.toString() ?? '';
-                        try {
-                          await _vehiculoRepository.eliminarVehiculosPorPlaca(placaVehiculo);
-                        } catch (e) {
-                          // Si falla debido a la orden, eliminamos la orden primero
-                          try {
-                            await OrdenTrabajoRepository().eliminarOrden(ordenId);
-                            await _vehiculoRepository.eliminarVehiculosPorPlaca(placaVehiculo);
-                          } catch (_) {}
+                        // Se elimina el vehículo para que desaparezca de todo en la vista del cliente
+                        if (vehId.isNotEmpty) {
+                          await _vehiculoRepository.eliminarVehiculo(vehId);
                         }
                       }
 

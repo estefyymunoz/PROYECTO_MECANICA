@@ -18,12 +18,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _totalClientes = 0;
   bool _isLoadingStats = true;
 
-  // ── Paleta de colores Premium Claro/Azul ─────────────────────────────────
-  static const Color _bg = Color(0xFFF5F8FE);
+  // ── Paleta de colores Premium Claro/Naranja (Homologado con Cliente) ─────
+  static const Color _bg = Color(0xFFF3F5F9);
   static const Color _surface = Colors.white;
   static const Color _surfaceLight = Color(0xFFEDF3FD);
-  static const Color _primary = Color(0xFF0E56C3);
-  static const Color _primaryDark = Color(0xFF0A449B);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _primaryDark = Color(0xFFE06C00);
   static const Color _textPrimary = Color(0xFF1E293B);
   static const Color _textSecondary = Color(0xFF64748B);
   static const Color _border = Color(0xFFD0DBEC);

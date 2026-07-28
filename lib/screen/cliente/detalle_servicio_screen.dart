@@ -43,6 +43,13 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
   List<TaskItem> _todasLasTareas = [];
   bool _isLoading = false;
 
+  bool get _isTerminado {
+    if (_ordenesActivas.isEmpty) {
+      return (widget.orden['estado']?.toString() ?? '').toLowerCase() == 'terminado';
+    }
+    return _ordenesActivas.any((o) => (o['estado']?.toString() ?? '').toLowerCase() == 'terminado');
+  }
+
   // ── Paleta de colores Premium Claro/Azul ───────────────────────────────────
   static const Color _bg = Color(0xFFF3F5F9);
   static const Color _surface = Colors.white;
@@ -99,14 +106,27 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
     try {
       final String vehId = widget.vehiculo['id']?.toString() ?? '';
       if (vehId.isNotEmpty) {
-        final List<dynamic> data = await Supabase.instance.client
-            .from('ordenes_trabajo')
-            .select('*')
-            .eq('vehiculo_id', vehId)
-            .not('estado', 'in', '("terminado", "cancelado")');
+        final String currentEstado = (widget.orden['estado']?.toString() ?? '').toLowerCase();
+        final List<dynamic> data;
+        if (currentEstado == 'terminado') {
+          data = await Supabase.instance.client
+              .from('ordenes_trabajo')
+              .select('*')
+              .eq('vehiculo_id', vehId)
+              .eq('id', widget.orden['id']?.toString() ?? '');
+        } else {
+          data = await Supabase.instance.client
+              .from('ordenes_trabajo')
+              .select('*')
+              .eq('vehiculo_id', vehId)
+              .not('estado', 'in', '("terminado", "cancelado")');
+        }
         
         setState(() {
           _ordenesActivas = List<Map<String, dynamic>>.from(data);
+          if (_ordenesActivas.isEmpty) {
+            _ordenesActivas = [widget.orden];
+          }
           _parsearTodasLasTareas();
         });
       } else {
@@ -131,6 +151,8 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
     for (final orden in _ordenesActivas) {
       final String orderId = orden['id']?.toString() ?? '';
       final String observaciones = orden['observaciones']?.toString() ?? '';
+      final String estado = orden['estado']?.toString() ?? 'Ingresado';
+      final bool isTerminado = estado.toLowerCase() == 'terminado';
       
       String serviceType = 'Servicio General';
       if (observaciones.startsWith('[Servicio:')) {
@@ -148,7 +170,8 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
       if (observaciones.contains('Tareas:')) {
         final parts = observaciones.split('Tareas:');
         if (parts.length >= 2) {
-          parsedList = parts[1]
+          final tasksLine = parts[1].split('\n').first;
+          parsedList = tasksLine
               .split(',')
               .map((t) => t.trim())
               .where((t) => t.isNotEmpty)
@@ -166,7 +189,7 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
           orderId: orderId,
           serviceType: serviceType,
           originalObservaciones: observaciones,
-          completed: false,
+          completed: isTerminado ? true : false,
         ));
       }
     }
@@ -481,11 +504,13 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
                             ),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () {
-                                setState(() {
-                                  task.completed = !task.completed;
-                                });
-                              },
+                              onTap: _isTerminado
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        task.completed = !task.completed;
+                                      });
+                                    },
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                 child: Row(
@@ -595,9 +620,9 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
                 duration: const Duration(milliseconds: 200),
                 height: 52,
                 decoration: BoxDecoration(
-                  color: _isLoading || !allChecked ? Colors.grey.shade400 : _primary,
+                  color: _isLoading || !allChecked || _isTerminado ? Colors.grey.shade400 : _primary,
                   borderRadius: BorderRadius.circular(16),
-                  boxShadow: _isLoading || !allChecked
+                  boxShadow: _isLoading || !allChecked || _isTerminado
                       ? []
                       : [
                           BoxShadow(
@@ -612,7 +637,7 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
                   borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: _isLoading
+                    onTap: _isLoading || _isTerminado
                         ? null
                         : (!allChecked
                             ? () {
@@ -635,9 +660,9 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
                                 valueColor: AlwaysStoppedAnimation<Color>(_textSecondary),
                               ),
                             )
-                          : const Text(
-                              'Revisión Completa',
-                              style: TextStyle(
+                          : Text(
+                              _isTerminado ? 'Revisión Completa (Realizada)' : 'Revisión Completa',
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,

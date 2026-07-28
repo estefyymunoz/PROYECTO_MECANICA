@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../repositories/orden_trabajo_repository.dart';
+import '../../helpers/vehicle_photo_helper.dart';
 import 'orden_form_screen.dart';
 
 class ClientDetailScreen extends StatefulWidget {
@@ -16,6 +19,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   final _ordenRepository = OrdenTrabajoRepository();
 
   List<Map<String, dynamic>> _ordenes = [];
+  Map<String, String> _vehiclePhotos = {};
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -27,11 +31,11 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     'Entregado',
   ];
 
-  // ── Paleta de colores Premium Claro/Azul ─────────────────────────────────
-  static const Color _bg = Color(0xFFF5F8FE);
+  // ── Paleta de colores Premium Claro/Naranja (Homologado con Cliente) ─────
+  static const Color _bg = Color(0xFFF3F5F9);
   static const Color _surface = Colors.white;
   static const Color _surfaceLight = Color(0xFFEDF3FD);
-  static const Color _primary = Color(0xFF0E56C3);
+  static const Color _primary = Color(0xFFFF7A00);
   static const Color _textPrimary = Color(0xFF1E293B);
   static const Color _textSecondary = Color(0xFF64748B);
   static const Color _border = Color(0xFFD0DBEC);
@@ -83,9 +87,35 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
       final ordenes =
           await _ordenRepository.obtenerOrdenesPorCliente(clienteId);
 
+      // Ordenar explícitamente de más reciente a más antiguo
+      ordenes.sort((a, b) {
+        final rawA = a['fecha_ingreso'];
+        final rawB = b['fecha_ingreso'];
+        if (rawA == null && rawB == null) return 0;
+        if (rawA == null) return 1;
+        if (rawB == null) return -1;
+        final DateTime dateA = rawA is DateTime ? rawA : DateTime.tryParse(rawA.toString()) ?? DateTime(1970);
+        final DateTime dateB = rawB is DateTime ? rawB : DateTime.tryParse(rawB.toString()) ?? DateTime(1970);
+        return dateB.compareTo(dateA);
+      });
+
+      // Cargar fotos de los vehículos
+      final Map<String, String> photos = {};
+      for (final o in ordenes) {
+        final vehiculo = o['vehiculos'] as Map<String, dynamic>?;
+        final String? id = vehiculo?['id']?.toString();
+        if (id != null) {
+          final String? path = await VehiclePhotoHelper.getPhotoPath(id);
+          if (path != null) {
+            photos[id] = path;
+          }
+        }
+      }
+
       if (mounted) {
         setState(() {
           _ordenes = ordenes;
+          _vehiclePhotos = photos;
           _isLoading = false;
         });
       }
@@ -975,10 +1005,35 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
 
                 const SizedBox(height: 12),
 
-                // Fila Inferior (Identidad del Vehículo): Placa + Marca/Modelo con todo el ancho
+                // Fila Inferior (Identidad del Vehículo): Foto + Placa + Marca/Modelo con todo el ancho
                 Row(
                   mainAxisAlignment: MainAxisAlignment.start,
                   children: [
+                    // Foto del Vehículo
+                    Container(
+                      width: 44,
+                      height: 44,
+                      margin: const EdgeInsets.only(right: 12),
+                      decoration: BoxDecoration(
+                        color: _surfaceLight,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: _border, width: 1),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: (() {
+                        final String? vehiculoId = vehiculo?['id']?.toString();
+                        final String? photoPath = vehiculoId != null ? _vehiclePhotos[vehiculoId] : null;
+                        if (photoPath != null) {
+                          return kIsWeb
+                              ? Image.network(photoPath, fit: BoxFit.cover)
+                              : (File(photoPath).existsSync()
+                                  ? Image.file(File(photoPath), fit: BoxFit.cover)
+                                  : const Icon(Icons.directions_car, color: _primary, size: 24));
+                        }
+                        return const Icon(Icons.directions_car,
+                            color: _primary, size: 24);
+                      })(),
+                    ),
                     // Contenedor de la Placa
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1084,6 +1139,29 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                   style: const TextStyle(
                     color: Color(0xFF66BB6A),
                     fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Monto Pagado / Cobrado
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Monto Pagado / Cobrado:',
+                  style: TextStyle(
+                    color: _textSecondary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  '\$${montoPagado.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    color: montoPagado > 0 ? const Color(0xFF29B6F6) : _textSecondary,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

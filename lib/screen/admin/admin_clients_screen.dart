@@ -20,12 +20,12 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
   bool _isLoading = true;
   String? _errorMessage;
 
-  // ── Paleta de colores Premium Claro/Azul ─────────────────────────────────
-  static const Color _bg = Color(0xFFF5F8FE);
+  // ── Paleta de colores Premium Claro/Naranja (Homologado con Cliente) ─────
+  static const Color _bg = Color(0xFFF3F5F9);
   static const Color _surface = Colors.white;
   static const Color _surfaceLight = Color(0xFFEDF3FD);
-  static const Color _primary = Color(0xFF0E56C3);
-  static const Color _primaryDark = Color(0xFF0A449B);
+  static const Color _primary = Color(0xFFFF7A00);
+  static const Color _primaryDark = Color(0xFFE06C00);
   static const Color _textPrimary = Color(0xFF1E293B);
   static const Color _textSecondary = Color(0xFF64748B);
   static const Color _border = Color(0xFFD0DBEC);
@@ -155,6 +155,16 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
             _buildSearchBar(),
             Expanded(child: _buildBody()),
           ],
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _mostrarDialogoCrearCliente,
+        backgroundColor: _primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.person_add_alt_1_rounded),
+        label: const Text(
+          'Agregar Cliente',
+          style: TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -393,13 +403,498 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_ios_rounded,
-                    color: _textSecondary, size: 18),
+                 const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert,
+                      color: _textSecondary, size: 22),
+                  color: _surfaceLight,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: _border),
+                  ),
+                  onSelected: (option) {
+                    if (option == 'editar') {
+                      _mostrarDialogoEditarCliente(cliente);
+                    } else if (option == 'eliminar') {
+                      _mostrarConfirmacionEliminar(cliente);
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem<String>(
+                      value: 'editar',
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit_outlined, color: _primary, size: 18),
+                          SizedBox(width: 10),
+                          Text(
+                            'Editar',
+                            style: TextStyle(
+                              color: _textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'eliminar',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline,
+                              color: Color(0xFFFF6B6B), size: 18),
+                          SizedBox(width: 10),
+                          Text(
+                            'Eliminar',
+                            style: TextStyle(
+                              color: Color(0xFFFF6B6B),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // ── Diálogo: Crear Cliente ───────────────────────────────────────────────
+  void _mostrarDialogoCrearCliente() {
+    final formKey = GlobalKey<FormState>();
+    final nombreCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final telefonoCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
+    bool obscurePassword = true;
+    bool isSavingLocal = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateModal) {
+            return AlertDialog(
+              backgroundColor: _surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: _border),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.person_add_alt_1_rounded, color: _primary, size: 26),
+                  SizedBox(width: 10),
+                  Text(
+                    'Registrar Cliente',
+                    style: TextStyle(color: _textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Completa los campos del cliente para registrar su perfil y credenciales de acceso.',
+                        style: TextStyle(color: _textSecondary, fontSize: 13, height: 1.4),
+                      ),
+                      const SizedBox(height: 16),
+                      _buildFieldLabel('Nombre Completo'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: nombreCtrl,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: _inputDecoration(hint: 'ej. Juan Pérez', icon: Icons.person_outline),
+                        validator: (v) => (v == null || v.trim().isEmpty) ? 'Ingresa el nombre' : null,
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFieldLabel('Correo Electrónico'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: _inputDecoration(hint: 'ej. juan@correo.com', icon: Icons.email_outlined),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Ingresa el correo';
+                          if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v.trim())) {
+                            return 'Ingresa un correo válido';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFieldLabel('Teléfono de Contacto'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: telefonoCtrl,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: _inputDecoration(hint: 'ej. 0998877665', icon: Icons.phone_outlined),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Ingresa el teléfono';
+                          if (v.trim().length < 7) return 'Debe tener al menos 7 dígitos';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFieldLabel('Contraseña de Acceso'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: passwordCtrl,
+                        obscureText: obscurePassword,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: InputDecoration(
+                          hintText: 'Mínimo 6 caracteres',
+                          hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
+                          prefixIcon: const Icon(Icons.lock_outline, color: _textSecondary, size: 20),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              color: _textSecondary,
+                              size: 18,
+                            ),
+                            onPressed: () => setStateModal(() => obscurePassword = !obscurePassword),
+                          ),
+                          filled: true,
+                          fillColor: _surfaceLight,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: _border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: _primary, width: 1.5),
+                          ),
+                          errorBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Colors.redAccent),
+                          ),
+                          focusedErrorBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.length < 6) ? 'Debe tener al menos 6 caracteres' : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSavingLocal ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar', style: TextStyle(color: _textSecondary)),
+                ),
+                ElevatedButton(
+                  onPressed: isSavingLocal
+                      ? null
+                      : () async {
+                          if (!(formKey.currentState?.validate() ?? false)) return;
+                          setStateModal(() => isSavingLocal = true);
+                          try {
+                            await _clienteRepository.crearCliente(
+                              email: emailCtrl.text.trim(),
+                              password: passwordCtrl.text,
+                              nombre: nombreCtrl.text.trim(),
+                              telefono: telefonoCtrl.text.trim(),
+                            );
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              _mostrarSnackBar('Cliente creado con éxito', false);
+                              _cargarClientes();
+                            }
+                          } catch (e) {
+                            setStateModal(() => isSavingLocal = false);
+                            _mostrarSnackBar(e.toString().replaceFirst('Exception: ', ''), true);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: isSavingLocal
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('Guardar'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ── Diálogo: Editar Cliente ───────────────────────────────────────────────
+  void _mostrarDialogoEditarCliente(Map<String, dynamic> cliente) {
+    final formKey = GlobalKey<FormState>();
+    final nombreCtrl = TextEditingController(text: cliente['nombre']?.toString() ?? '');
+    final emailCtrl = TextEditingController(text: cliente['email']?.toString() ?? '');
+    final telefonoCtrl = TextEditingController(text: cliente['telefono']?.toString() ?? '');
+    bool isSavingLocal = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateModal) {
+            return AlertDialog(
+              backgroundColor: _surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: _border),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.mode_edit_outline_outlined, color: _primary, size: 26),
+                  SizedBox(width: 10),
+                  Text(
+                    'Editar Cliente',
+                    style: TextStyle(color: _textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Actualiza la información básica del perfil del cliente.',
+                        style: TextStyle(color: _textSecondary, fontSize: 13, height: 1.4),
+                      ),
+                      const SizedBox(height: 16),
+                      _buildFieldLabel('Nombre Completo'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: nombreCtrl,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: _inputDecoration(hint: 'ej. Juan Pérez', icon: Icons.person_outline),
+                        validator: (v) => (v == null || v.trim().isEmpty) ? 'Ingresa el nombre' : null,
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFieldLabel('Correo Electrónico'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: _inputDecoration(hint: 'ej. juan@correo.com', icon: Icons.email_outlined),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Ingresa el correo';
+                          if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v.trim())) {
+                            return 'Ingresa un correo válido';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFieldLabel('Teléfono de Contacto'),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: telefonoCtrl,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(color: _textPrimary, fontSize: 14.5),
+                        decoration: _inputDecoration(hint: 'ej. 0998877665', icon: Icons.phone_outlined),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Ingresa el teléfono';
+                          if (v.trim().length < 7) return 'Debe tener al menos 7 dígitos';
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSavingLocal ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar', style: TextStyle(color: _textSecondary)),
+                ),
+                ElevatedButton(
+                  onPressed: isSavingLocal
+                      ? null
+                      : () async {
+                          if (!(formKey.currentState?.validate() ?? false)) return;
+                          setStateModal(() => isSavingLocal = true);
+                          try {
+                            final String clienteId = cliente['id']?.toString() ?? '';
+                            await _clienteRepository.actualizarCliente(
+                              clienteId,
+                              nombre: nombreCtrl.text.trim(),
+                              email: emailCtrl.text.trim(),
+                              telefono: telefonoCtrl.text.trim(),
+                            );
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              _mostrarSnackBar('Cliente actualizado con éxito', false);
+                              _cargarClientes();
+                            }
+                          } catch (e) {
+                            setStateModal(() => isSavingLocal = false);
+                            _mostrarSnackBar(e.toString().replaceFirst('Exception: ', ''), true);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: isSavingLocal
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('Guardar'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ── Diálogo: Confirmar Eliminación ─────────────────────────────────────────
+  void _mostrarConfirmacionEliminar(Map<String, dynamic> cliente) {
+    final String clienteId = cliente['id']?.toString() ?? '';
+    final String nombre = cliente['nombre']?.toString() ?? 'Cliente';
+    bool isDeletingLocal = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateModal) {
+            return AlertDialog(
+              backgroundColor: _surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: Color(0xFFFF6B6B), width: 1.5),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Color(0xFFFF6B6B), size: 28),
+                  SizedBox(width: 10),
+                  Text(
+                    'Eliminar Cliente',
+                    style: TextStyle(color: _textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              content: Text(
+                '¿Estás seguro de que deseas eliminar permanentemente a "$nombre"? '
+                'Esta acción eliminará todos sus vehículos registrados y órdenes de trabajo de forma irreversible.',
+                style: const TextStyle(color: _textSecondary, fontSize: 14, height: 1.4),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDeletingLocal ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar', style: TextStyle(color: _textSecondary)),
+                ),
+                ElevatedButton(
+                  onPressed: isDeletingLocal
+                      ? null
+                      : () async {
+                          setStateModal(() => isDeletingLocal = true);
+                          try {
+                            await _clienteRepository.eliminarCliente(clienteId);
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              _mostrarSnackBar('Cliente eliminado con éxito', false);
+                              _cargarClientes();
+                            }
+                          } catch (e) {
+                            setStateModal(() => isDeletingLocal = false);
+                            _mostrarSnackBar(e.toString().replaceFirst('Exception: ', ''), true);
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF6B6B),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: isDeletingLocal
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('Eliminar'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ── Utilidades de UI ───────────────────────────────────────────────────────
+  Widget _buildFieldLabel(String label) {
+    return Text(
+      label,
+      style: const TextStyle(
+        color: _textPrimary,
+        fontWeight: FontWeight.bold,
+        fontSize: 13,
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration({required String hint, required IconData icon}) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: _textSecondary, fontSize: 13.5),
+      prefixIcon: Icon(icon, color: _textSecondary, size: 20),
+      filled: true,
+      fillColor: _surfaceLight,
+      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _primary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.redAccent),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+      ),
+    );
+  }
+
+  void _mostrarSnackBar(String mensaje, bool esError) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(esError ? Icons.error_outline : Icons.check_circle_outline, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                mensaje,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: esError ? const Color(0xFFD32F2F) : const Color(0xFF2E7D32),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+        duration: const Duration(seconds: 3),
       ),
     );
   }
